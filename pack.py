@@ -24,6 +24,9 @@ SKIP_DIR_NAMES = {
     "4star",
     "last_round",
     "duplicates",
+    "crop_trial",
+    "icons",
+    "overlays",
     "__pycache__",
 }
 SKIP_FILE_SUFFIXES = {".zip", ".html"}
@@ -35,6 +38,8 @@ SKIP_FILE_NAMES = {
     "costume_sources.json",
     "costume_stars.json",
     "merges.json",
+    "+0.png",
+    "none.png",
 }
 
 
@@ -56,7 +61,7 @@ def _should_skip(path: Path, root: Path) -> bool:
     if (
         len(relative.parts) >= 3
         and relative.parts[0] == "avatars"
-        and relative.parts[2] in {"+1", "+2", "+3", "+4", "+5"}
+        and relative.parts[2] in {"+0", "+1", "+2", "+3", "+4", "+5"}
     ):
         return True
     return False
