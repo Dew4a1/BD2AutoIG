@@ -1,0 +1,48 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.DS_Store
+Thumbs.db
+
+# 打包产物
+build/
+dist/
+*.spec
+
+# 个人配置和进度
+config.json
+data/wanted.json
+data/collection.json
+data/gacha_stats.json
+
+# 运行时截图和未标注采集
+data/samples/last_round/
+data/samples/duplicates/
+data/samples/crop_trial/
+data/samples/*.html
+data/samples/raw/20*.png
+
+# 图标压缩包（已解到 data/avatars）
+data/*.zip
+data/3star/
+data/4star/
+
+# 校准临时文件
+click_tune.json
+click_tune.png
+click_tune_boxes.png
+slot_tune.json
+gacha_result.png
+gacha_result_boxes.png
+tools/click_tune.json
+tools/click_tune.png
+tools/click_tune_boxes.png
+tools/slot_tune.json
+tools/plus_tune.json
+tools/element_tune.json
+tools/crop_tune.json
+tools/gacha_result.png
+tools/gacha_result_boxes.png
+_tmp.jpg
+_tmp.png

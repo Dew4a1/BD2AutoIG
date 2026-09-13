@@ -1,0 +1,21 @@
+{
+  "window_title_keywords": ["BrownDust", "棕色尘埃"],
+  "min_effective_5star": 4,
+  "sound_enabled": true,
+  "collect_mode": false,
+  "stop_on_cycles": false,
+  "stop_on_expected": false,
+  "max_cycles": 30,
+  "action_interval_min_ms": 400,
+  "action_interval_max_ms": 1200,
+  "want_any_enabled": false,
+  "want_ok_enabled": false,
+  "want_star_enabled": false,
+  "want_any_min": 6,
+  "want_ok_min": 4,
+  "want_star_min": 1,
+  "want_star_ok_min": 2,
+  "stop_hotkey": "F8",
+  "match_threshold": 0.75,
+  "max_unidentified": 3
+}
