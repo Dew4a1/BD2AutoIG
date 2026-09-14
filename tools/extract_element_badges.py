@@ -20,7 +20,7 @@ FILES = {
     "wind": "elementicon3_3.png",
     "light": "elementicon4_4.png",
     "dark": "elementicon5_5.png",
-    "none": "elementicon6_6.png",
+    "void": "elementicon6_6.png",
 }
 
 

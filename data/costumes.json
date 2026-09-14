@@ -841,9 +841,9 @@
       "stars": 5,
       "source": "normal",
       "character_zh": "黎维塔",
-      "costume_zh": "暗黑圣女",
+      "costume_zh": "温泉管理员",
       "character_en": "Liberta",
-      "costume_en": "Dark Saintess"
+      "costume_en": "Onsen Manager"
     },
     {
       "key": "fire:Liberta_2",
@@ -854,9 +854,9 @@
       "stars": 5,
       "source": "normal",
       "character_zh": "黎维塔",
-      "costume_zh": "温泉管理员",
+      "costume_zh": "暗黑圣女",
       "character_en": "Liberta",
-      "costume_en": "Onsen Manager"
+      "costume_en": "Dark Saintess"
     },
     {
       "key": "fire:Liberta_3",

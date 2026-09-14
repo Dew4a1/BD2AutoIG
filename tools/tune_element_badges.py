@@ -54,14 +54,14 @@ DEFAULT_ATLAS = (
     / "sactx-0-256x128-Uncompressed-ElementGUI-ec35d657.png"
 )
 
-ELEMENTS = ("water", "fire", "wind", "light", "dark", "none")
+ELEMENTS = ("water", "fire", "wind", "light", "dark", "void")
 ELEMENT_LABELS = {
     "water": "水",
     "fire": "火",
     "wind": "风",
     "light": "光",
     "dark": "暗",
-    "none": "无",
+    "void": "无",
 }
 
 # 按图集连通域估的中心，边长 56，方便接着微调
@@ -72,7 +72,7 @@ DEFAULT_CENTERS = {
     "wind": (81, 39),
     "light": (30, 98),
     "dark": (141, 103),
-    "none": (194, 104),
+    "void": (194, 104),
 }
 COLORS = {
     "water": "#4aa3ff",
@@ -80,7 +80,7 @@ COLORS = {
     "wind": "#3dcc7a",
     "light": "#f0c84a",
     "dark": "#b07cff",
-    "none": "#c8ccd4",
+    "void": "#c8ccd4",
 }
 
 _STYLE = """

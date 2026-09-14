@@ -39,7 +39,7 @@ SKIP_FILE_NAMES = {
     "costume_stars.json",
     "merges.json",
     "+0.png",
-    "none.png",
+    "void.png",
 }
 
 
