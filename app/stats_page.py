@@ -395,7 +395,7 @@ class StatsPage(QWidget):
         hist_caption = QLabel("其中一轮出 X 个 5 星的轮数分别为：")
         hist_caption.setObjectName("StatsHist")
         hist_box.addWidget(hist_caption)
-        self.hist_table = QTableWidget(2, 0)
+        self.hist_table = QTableWidget(3, 0)
         self.hist_table.horizontalHeader().setVisible(False)
         self.hist_table.verticalHeader().setVisible(False)
         self.hist_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -424,7 +424,7 @@ class StatsPage(QWidget):
         hits_card = QFrame()
         hits_card.setObjectName("Card")
         hits_box = QVBoxLayout(hits_card)
-        hits_title = QLabel("各 5 星出货次数")
+        hits_title = QLabel("各5星服装出现次数")
         hits_title.setObjectName("Heading")
         hits_box.addWidget(hits_title)
         self.hits_panel = HitsPanel()
@@ -462,12 +462,16 @@ class StatsPage(QWidget):
             if count <= 3 or times > 0:
                 columns.append((str(count), str(times)))
         self.hist_table.setColumnCount(len(columns) + 1)
-        self.hist_table.setRowCount(2)
+        self.hist_table.setRowCount(3)
         self.hist_table.setItem(0, 0, self._hist_cell("X", heading=True))
         self.hist_table.setItem(1, 0, self._hist_cell("轮数", heading=True))
+        self.hist_table.setItem(2, 0, self._hist_cell("占比", heading=True))
         for index, (label, value) in enumerate(columns, start=1):
+            times = int(value)
+            share = (100.0 * times / cycles) if cycles else 0.0
             self.hist_table.setItem(0, index, self._hist_cell(label, heading=True))
             self.hist_table.setItem(1, index, self._hist_cell(value))
+            self.hist_table.setItem(2, index, self._hist_cell(f"{share:.1f}%"))
         width = 68
         for column in range(self.hist_table.columnCount()):
             self.hist_table.setColumnWidth(column, width)

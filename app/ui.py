@@ -83,12 +83,16 @@ QWidget {
 QTabWidget::pane {
     border: 1px solid #2e323c;
     border-radius: 12px;
+    border-top-left-radius: 0;
     top: -1px;
     background: #16181d;
 }
-QTabBar::tab {
-    background: #1e2128;
-    color: #eceef2;
+QTabBar {
+    background: transparent;
+}
+QTabWidget QTabBar::tab {
+    background-color: #1e2128;
+    color: #b4b8c2;
     padding: 8px 20px;
     margin-right: 4px;
     border: 1px solid #2e323c;
@@ -96,8 +100,8 @@ QTabBar::tab {
     border-top-left-radius: 10px;
     border-top-right-radius: 10px;
 }
-QTabBar::tab:selected {
-    background: #252830;
+QTabWidget QTabBar::tab:selected {
+    background-color: #16181d;
     color: #2ee6d6;
 }
 QScrollArea {
