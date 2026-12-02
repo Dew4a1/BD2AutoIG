@@ -573,6 +573,19 @@
       "costume_en": "Savage Warrior"
     },
     {
+      "key": "fire:Aquila_2",
+      "id": "Aquila_2",
+      "character": "Aquila",
+      "index": 2,
+      "element": "fire",
+      "stars": 5,
+      "source": "normal",
+      "character_zh": "阿奇拉",
+      "costume_zh": "被封印的欲望",
+      "character_en": "Aquila",
+      "costume_en": "Sealed Desires"
+    },
+    {
       "key": "fire:Beatrice_1",
       "id": "Beatrice_1",
       "character": "Beatrice",
@@ -1288,6 +1301,19 @@
       "costume_en": "Deadeye"
     },
     {
+      "key": "wind:Nekyndalia_2",
+      "id": "Nekyndalia_2",
+      "character": "Nekyndalia",
+      "index": 2,
+      "element": "wind",
+      "stars": 5,
+      "source": "normal",
+      "character_zh": "内肯达莉亚",
+      "costume_zh": "白缕轻缠木乃伊",
+      "character_en": "Nekyndalia",
+      "costume_en": "Unraveling Mummy"
+    },
+    {
       "key": "wind:Olstein_1",
       "id": "Olstein_1",
       "character": "Olstein",
@@ -1377,6 +1403,19 @@
       "costume_zh": "风之舞姬",
       "character_en": "Venaka",
       "costume_en": "Wind Dancer"
+    },
+    {
+      "key": "wind:Venaka_3",
+      "id": "Venaka_3",
+      "character": "Venaka",
+      "index": 3,
+      "element": "wind",
+      "stars": 5,
+      "source": "normal",
+      "character_zh": "贝那卡",
+      "costume_zh": "折桂之姿",
+      "character_en": "Venaka",
+      "costume_en": "Cheers to Victory"
     },
     {
       "key": "wind:Yomi_1",
@@ -2417,6 +2456,19 @@
       "costume_zh": "天御鸟命",
       "character_en": "Tenka Izumo",
       "costume_en": "Ame-no-Mitori"
+    },
+    {
+      "key": "dark:Valze_1",
+      "id": "Valze_1",
+      "character": "Valze",
+      "index": 1,
+      "element": "dark",
+      "stars": 5,
+      "source": "normal",
+      "character_zh": "斐杰",
+      "costume_zh": "叛夜",
+      "character_en": "Valze",
+      "costume_en": "Night of Betrayal"
     }
   ]
 }
