@@ -16,6 +16,9 @@ data/wanted.json
 data/collection.json
 data/gacha_stats.json
 
+# 运行时崩溃日志
+crash.log
+
 # 运行时截图和未标注采集
 data/samples/last_round/
 data/samples/duplicates/

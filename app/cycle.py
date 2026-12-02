@@ -6,18 +6,42 @@ import random
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from .config import (
-    ACTION_INTERVAL_DEFAULT_MAX_MS,
-    ACTION_INTERVAL_DEFAULT_MIN_MS,
-    clamp_action_interval,
-    load_calibration,
-)
+from .config import load_calibration
 from .game_window import (
     click_client,
     focus_window,
     in_forbidden_zone,
     is_stop_hotkey_down,
 )
+
+
+def _pair(cfg: dict, min_key: str, max_key: str) -> tuple[int, int]:
+    low = int(cfg.get(min_key, 0))
+    high = int(cfg.get(max_key, low))
+    if high < low:
+        high = low
+    return low, high
+
+
+def main_steps(cfg: dict) -> list[tuple[str, int, int]]:
+    steps = [
+        ("focus", *_pair(cfg, "focus_delay_min_ms", "focus_delay_max_ms")),
+        ("reroll", *_pair(cfg, "reroll_delay_min_ms", "reroll_delay_max_ms")),
+        ("confirm", *_pair(cfg, "confirm_delay_min_ms", "confirm_delay_max_ms")),
+    ]
+    count = max(1, int(cfg.get("skip_burst_count", 1)))
+    before = _pair(cfg, "skip_delay_min_ms", "skip_delay_max_ms")
+    between = _pair(cfg, "skip_burst_interval_min_ms", "skip_burst_interval_max_ms")
+    for index in range(count):
+        low, high = before if index == 0 else between
+        steps.append(("skip", low, high))
+    return steps
+
+
+def extra_skip_steps(cfg: dict) -> list[tuple[str, int, int]]:
+    count = max(1, int(cfg.get("extra_skip_clicks", 1)))
+    between = _pair(cfg, "extra_skip_delay_min_ms", "extra_skip_delay_max_ms")
+    return [("skip", *between) for _ in range(count)]
 
 
 def _as_point(value, fallback: tuple[float, float]) -> tuple[float, float]:
@@ -49,7 +73,7 @@ class OneCycle(QObject):
         super().__init__(parent)
         self._hwnd = 0
         self._cfg: dict = {}
-        self._queue: list[tuple[str, int, bool]] = []
+        self._queue: list[tuple[str, int, int]] = []
         self._done_reason = "一轮点击完成，请确认已回到抽取结果页。"
         self._running = False
         self._timer = QTimer(self)
@@ -66,27 +90,17 @@ class OneCycle(QObject):
     def start(self, hwnd: int, cfg: dict) -> None:
         if self._running:
             return
-        self._begin(
-            hwnd,
-            cfg,
-            [
-                ("focus", 0, False),
-                ("reroll", 1, False),
-                ("confirm", 1, False),
-                ("skip", 1, False),
-            ],
-            "一轮点击完成，请确认已回到抽取结果页。",
-        )
+        self._begin(hwnd, cfg, main_steps(cfg), "一轮点击完成，请确认已回到抽取结果页。")
 
     def skip_once(self, hwnd: int, cfg: dict) -> None:
-        """只在跳过框里再点一次，给结果页还没出来时补点。"""
-        self._begin(hwnd, cfg, [("skip", 0, False)], "已再点跳过。")
+        """结果页还没出来时，再按设置补点跳过。"""
+        self._begin(hwnd, cfg, extra_skip_steps(cfg), "已再点跳过。")
 
     def _begin(
         self,
         hwnd: int,
         cfg: dict,
-        queue: list[tuple[str, int, bool]],
+        queue: list[tuple[str, int, int]],
         done_reason: str,
     ) -> None:
         if self._running:
@@ -118,18 +132,11 @@ class OneCycle(QObject):
         if not self._queue:
             self.stop(self._done_reason)
             return
-        _name, delay, exact = self._queue[0]
-        wait = delay if exact else self._jitter_delay(delay)
-        self._timer.start(wait)
-
-    def _jitter_delay(self, delay_ms: int) -> int:
-        if delay_ms <= 0:
-            return random.randint(40, 120)
-        low, high = clamp_action_interval(
-            self._cfg.get("action_interval_min_ms", ACTION_INTERVAL_DEFAULT_MIN_MS),
-            self._cfg.get("action_interval_max_ms", ACTION_INTERVAL_DEFAULT_MAX_MS),
-        )
-        return random.randint(low, high)
+        _name, low, high = self._queue[0]
+        low, high = int(low), int(high)
+        if high < low:
+            high = low
+        self._timer.start(random.randint(low, high))
 
     def _advance(self) -> None:
         if not self._running or not self._queue:

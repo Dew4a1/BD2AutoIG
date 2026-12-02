@@ -18,6 +18,27 @@ _USER_DEFAULTS = {
     "max_cycles": 30,
     "action_interval_min_ms": 400,
     "action_interval_max_ms": 1200,
+    "focus_delay_min_ms": 40,
+    "focus_delay_max_ms": 120,
+    "reroll_delay_min_ms": 400,
+    "reroll_delay_max_ms": 1200,
+    "confirm_delay_min_ms": 400,
+    "confirm_delay_max_ms": 1200,
+    "skip_delay_min_ms": 400,
+    "skip_delay_max_ms": 1200,
+    "skip_burst_count": 1,
+    "skip_burst_interval_min_ms": 40,
+    "skip_burst_interval_max_ms": 120,
+    "after_skip_ms": 1200,
+    "locate_retry_max": 2,
+    "locate_retry_ms": 800,
+    "skip_hunt_max": 5,
+    "extra_skip_delay_min_ms": 40,
+    "extra_skip_delay_max_ms": 120,
+    "extra_skip_clicks": 1,
+    "extra_skip_after_ms": 1200,
+    "identify_retry_max": 3,
+    "identify_retry_ms": 400,
     "want_any_enabled": False,
     "want_ok_enabled": False,
     "want_star_enabled": False,
@@ -57,6 +78,29 @@ _CALIB_DEFAULTS = {
 }
 
 _USER_KEYS = frozenset(_USER_DEFAULTS)
+_FLOW_TIMING_KEYS = (
+    "focus_delay_min_ms",
+    "focus_delay_max_ms",
+    "reroll_delay_min_ms",
+    "reroll_delay_max_ms",
+    "confirm_delay_min_ms",
+    "confirm_delay_max_ms",
+    "skip_delay_min_ms",
+    "skip_delay_max_ms",
+    "skip_burst_count",
+    "skip_burst_interval_min_ms",
+    "skip_burst_interval_max_ms",
+    "after_skip_ms",
+    "locate_retry_max",
+    "locate_retry_ms",
+    "skip_hunt_max",
+    "extra_skip_delay_min_ms",
+    "extra_skip_delay_max_ms",
+    "extra_skip_clicks",
+    "extra_skip_after_ms",
+    "identify_retry_max",
+    "identify_retry_ms",
+)
 _CALIB_KEYS = frozenset(_CALIB_DEFAULTS)
 _LEGACY_KEYS = frozenset(
     {
@@ -77,11 +121,23 @@ MAX_CYCLES_CEILING = 999
 
 
 def clamp_action_interval(low: int, high: int) -> tuple[int, int]:
-    low = min(max(int(low), ACTION_INTERVAL_FLOOR_MS), ACTION_INTERVAL_CEILING_MS)
-    high = min(max(int(high), ACTION_INTERVAL_FLOOR_MS), ACTION_INTERVAL_CEILING_MS)
+    return clamp_ms_range(low, high, ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS)
+
+
+def clamp_ms_range(low, high, floor: int = 0, ceiling: int = ACTION_INTERVAL_CEILING_MS) -> tuple[int, int]:
+    low = min(max(int(low), floor), ceiling)
+    high = min(max(int(high), floor), ceiling)
     if high < low:
         high = low
     return low, high
+
+
+def clamp_count(value, floor: int, ceiling: int, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = default
+    return min(max(number, floor), ceiling)
 
 
 def clamp_max_cycles(value) -> int:
@@ -96,11 +152,35 @@ def _pick(raw: dict, keys: frozenset[str]) -> dict:
     return {key: raw[key] for key in keys if key in raw}
 
 
+_INTERVAL_PAIRS = (
+    ("reroll_delay_min_ms", "reroll_delay_max_ms"),
+    ("confirm_delay_min_ms", "confirm_delay_max_ms"),
+    ("skip_delay_min_ms", "skip_delay_max_ms"),
+)
+
+
 def _normalize_user(data: dict) -> dict:
     data["action_interval_min_ms"], data["action_interval_max_ms"] = clamp_action_interval(
         data.get("action_interval_min_ms", ACTION_INTERVAL_DEFAULT_MIN_MS),
         data.get("action_interval_max_ms", ACTION_INTERVAL_DEFAULT_MAX_MS),
     )
+    for min_key, max_key in _INTERVAL_PAIRS:
+        data[min_key], data[max_key] = clamp_ms_range(
+            data[min_key], data[max_key], ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS
+        )
+    for min_key, max_key in (
+        ("focus_delay_min_ms", "focus_delay_max_ms"),
+        ("skip_burst_interval_min_ms", "skip_burst_interval_max_ms"),
+        ("extra_skip_delay_min_ms", "extra_skip_delay_max_ms"),
+    ):
+        data[min_key], data[max_key] = clamp_ms_range(data[min_key], data[max_key])
+    for key in ("after_skip_ms", "locate_retry_ms", "extra_skip_after_ms", "identify_retry_ms"):
+        data[key] = clamp_count(data.get(key), 0, ACTION_INTERVAL_CEILING_MS, _USER_DEFAULTS[key])
+    data["skip_burst_count"] = clamp_count(data.get("skip_burst_count"), 1, 20, 1)
+    data["extra_skip_clicks"] = clamp_count(data.get("extra_skip_clicks"), 1, 20, 1)
+    data["locate_retry_max"] = clamp_count(data.get("locate_retry_max"), 1, 20, 2)
+    data["identify_retry_max"] = clamp_count(data.get("identify_retry_max"), 1, 20, 3)
+    data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, 5)
     data["max_cycles"] = clamp_max_cycles(data.get("max_cycles", 30))
     return {key: data[key] for key in _USER_DEFAULTS}
 
@@ -121,10 +201,22 @@ def load_config(path: Path | None = None) -> dict:
     raw = read_json(target, default={})
     if isinstance(raw, dict) and raw:
         data.update(_pick(raw, _USER_KEYS))
+        for min_key, max_key in _INTERVAL_PAIRS:
+            if min_key not in raw:
+                data[min_key] = data["action_interval_min_ms"]
+            if max_key not in raw:
+                data[max_key] = data["action_interval_max_ms"]
+        stored = {key: raw[key] for key in _USER_DEFAULTS if key in raw}
         leftover = any(key in raw for key in _CALIB_KEYS | _LEGACY_KEYS)
-        if leftover:
-            write_json(target, _normalize_user(data))
+        normalized = _normalize_user(data)
+        if leftover or any(normalized[key] != stored.get(key) for key in normalized):
+            write_json(target, normalized)
+        return normalized
     return _normalize_user(data)
+
+
+def flow_timing_defaults() -> dict:
+    return {key: _USER_DEFAULTS[key] for key in _FLOW_TIMING_KEYS}
 
 
 def save_config(updates: dict, path: Path | None = None) -> dict:

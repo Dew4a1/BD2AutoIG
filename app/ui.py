@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPalette, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -35,10 +36,6 @@ from .collection_page import (
     card_icon_fit,
 )
 from .config import (
-    ACTION_INTERVAL_CEILING_MS,
-    ACTION_INTERVAL_DEFAULT_MAX_MS,
-    ACTION_INTERVAL_DEFAULT_MIN_MS,
-    ACTION_INTERVAL_FLOOR_MS,
     MAX_CYCLES_CEILING,
     MAX_CYCLES_FLOOR,
     clamp_max_cycles,
@@ -47,6 +44,7 @@ from .config import (
 )
 from .cycle import OneCycle
 from .dialogs import show_alert
+from .flow_dialog import FlowDialog
 from .game_window import capture_window, find_game_window
 from .icon_image import costume_pixmap
 from .paths import SAMPLES_DIR
@@ -68,8 +66,37 @@ from .wanted import (
 )
 from .wanted_dialog import WantedDialog
 
-IDENTIFY_RETRY_MS = 400
-IDENTIFY_RETRY_MAX = 3
+
+def _gear_icon(size: int = 32, color: str = "#eceef2") -> QIcon:
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(color))
+    path = QPainterPath()
+    path.setFillRule(Qt.OddEvenFill)
+    center = size / 2
+    teeth = 8
+    outer = size * 0.46
+    root = size * 0.34
+    hole = size * 0.15
+    steps = teeth * 4
+    for index in range(steps):
+        radius = outer if index % 4 in (0, 1) else root
+        angle = -math.pi / 2 + (index / steps) * math.tau
+        point_x = center + math.cos(angle) * radius
+        point_y = center + math.sin(angle) * radius
+        if index == 0:
+            path.moveTo(point_x, point_y)
+        else:
+            path.lineTo(point_x, point_y)
+    path.closeSubpath()
+    path.addEllipse(center - hole, center - hole, hole * 2, hole * 2)
+    painter.drawPath(path)
+    painter.end()
+    return QIcon(pixmap)
+
 
 STYLE = """
 QMainWindow, QDialog {
@@ -706,25 +733,25 @@ class GachaPage(QWidget):
         heading.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
         box.addWidget(heading)
 
-        box.addWidget(self._field_label(f"操作间隔（毫秒，最少 {ACTION_INTERVAL_FLOOR_MS}）"))
-        interval = QHBoxLayout()
-        interval.setSpacing(4)
-        self.interval_min = NumberEdit()
-        self.interval_min.setRange(ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS)
-        self.interval_min.setValue(int(self.cfg.get("action_interval_min_ms", ACTION_INTERVAL_DEFAULT_MIN_MS)))
-        self.interval_max = NumberEdit()
-        self.interval_max.setRange(ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS)
-        self.interval_max.setValue(int(self.cfg.get("action_interval_max_ms", ACTION_INTERVAL_DEFAULT_MAX_MS)))
-        for spin in (self.interval_min, self.interval_max):
-            spin.setFixedSize(80, 28)
-            spin.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.interval_min.valueChanged.connect(self._on_interval_changed)
-        self.interval_max.valueChanged.connect(self._on_interval_changed)
-        interval.addWidget(self.interval_min)
-        interval.addWidget(QLabel("–"))
-        interval.addWidget(self.interval_max)
-        interval.addStretch()
-        box.addLayout(interval)
+        flow_row = QHBoxLayout()
+        flow_row.setSpacing(8)
+        flow_row.addWidget(self._field_label("操作参数"))
+        self.flow_btn = QPushButton()
+        self.flow_btn.setIcon(_gear_icon())
+        self.flow_btn.setIconSize(QSize(14, 14))
+        self.flow_btn.setFixedSize(22, 22)
+        self.flow_btn.setStyleSheet(
+            "QPushButton { background: #353a45; border: 1px solid #4d5362; border-radius: 6px;"
+            " padding: 0; min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; }"
+            "QPushButton:hover { background: #404652; }"
+            "QPushButton:disabled { background: #2e323c; border-color: #2e323c; }"
+        )
+        self.flow_btn.setToolTip("参数设置")
+        self.flow_btn.setCursor(Qt.PointingHandCursor)
+        self.flow_btn.clicked.connect(self._on_open_flow)
+        flow_row.addWidget(self.flow_btn)
+        flow_row.addStretch()
+        box.addLayout(flow_row)
         box.addWidget(self._settings_divider())
 
         stop_heading = self._field_label("终止条件")
@@ -1011,15 +1038,8 @@ class GachaPage(QWidget):
     def _save_cfg(self, updates: dict) -> None:
         self.cfg = save_config(updates)
 
-    def _on_interval_changed(self, _value: int = 0) -> None:
-        low = int(self.interval_min.value())
-        high = int(self.interval_max.value())
-        if high < low:
-            self.interval_max.blockSignals(True)
-            self.interval_max.setValue(low)
-            self.interval_max.blockSignals(False)
-            high = low
-        self._save_cfg({"action_interval_min_ms": low, "action_interval_max_ms": high})
+    def _on_open_flow(self) -> None:
+        FlowDialog(self).exec()
 
     def _on_open_wanted(self) -> None:
         self._ensure_stop_expected()
@@ -1119,8 +1139,7 @@ class GachaPage(QWidget):
         enabled = not busy
         self.locate_btn.setEnabled(enabled)
         self.collect_box.setEnabled(enabled)
-        self.interval_min.setEnabled(enabled)
-        self.interval_max.setEnabled(enabled)
+        self.flow_btn.setEnabled(enabled)
         self.sound_box.setEnabled(enabled)
         self._sync_stop_widgets()
         if busy:
@@ -1177,6 +1196,7 @@ class GachaPage(QWidget):
             self.log(f"还剩 {self._collect_remaining} 轮重抽。不会点「确定结果」。")
         else:
             self.log("继续重抽。不会点「确定结果」。")
+        self.cfg = load_config()
         self.cycle.start(self._hwnd, self.cfg)
 
     def _on_start_or_stop(self) -> None:
@@ -1264,32 +1284,36 @@ class GachaPage(QWidget):
         self._hwnd = game.hwnd
         self._evaluate_page(shot, after_reroll=self._page_after_reroll)
 
+    def _cfg_int(self, key: str) -> int:
+        return int(self.cfg[key])
+
     def _evaluate_page(self, shot: QPixmap, after_reroll: bool) -> None:
+        self.cfg = load_config()
         source, crops, costume_ids = self._show_slots(shot)
         if source != "detect":
             if after_reroll:
                 self._retry_skip_or_stop()
                 return
-            if self._settle_tries < 2:
+            if self._settle_tries < self._cfg_int("locate_retry_max"):
                 self._settle_tries += 1
                 self._page_after_reroll = after_reroll
-                self.log("结果页还没稳定，再等一会儿再识别。")
-                self._settle.start(800)
+                wait = self._cfg_int("locate_retry_ms")
+                self.log(f"结果页还没稳定，{wait}ms 后再识别。")
+                self._settle.start(wait)
                 return
             self._finish_loop("格子未稳定套住十连，已停止重抽。请停在结果页后重试。")
             self._alert("无法识别", "格子未稳定套住十连，已停止重抽。请确认停在抽取结果页后再试。")
             return
         self._skip_hunt_tries = 0
         unknown = unknown_slots(costume_ids)
-        if unknown and self._unknown_tries < IDENTIFY_RETRY_MAX:
+        identify_max = self._cfg_int("identify_retry_max")
+        if unknown and self._unknown_tries < identify_max:
             self._unknown_tries += 1
             self._page_after_reroll = after_reroll
             slots_text = self._join_slots(unknown)
-            self.log(
-                f"格子 {slots_text} 未识别，{IDENTIFY_RETRY_MS}ms 后重试"
-                f"（{self._unknown_tries}/{IDENTIFY_RETRY_MAX}）。"
-            )
-            self._settle.start(IDENTIFY_RETRY_MS)
+            wait = self._cfg_int("identify_retry_ms")
+            self.log(f"格子 {slots_text} 未识别，{wait}ms 后重试（{self._unknown_tries}/{identify_max}）。")
+            self._settle.start(wait)
             return
         self._unknown_tries = 0
         record_pull(costume_ids, self._catalog)
@@ -1341,19 +1365,22 @@ class GachaPage(QWidget):
         self._start_reroll()
 
     def _retry_skip_or_stop(self) -> None:
-        if self._skip_hunt_tries >= 5:
-            self._finish_loop("点了 5 次跳过仍未看到十连结果，已停止重抽。")
+        limit = self._cfg_int("skip_hunt_max")
+        if self._skip_hunt_tries >= limit:
+            self._finish_loop(f"点了 {limit} 次跳过仍未看到十连结果，已停止重抽。")
             self._alert(
                 "未回到结果页",
-                "已在「跳过」处点了 5 次，画面上仍找不到十连。已停止重抽。\n请确认动画是否卡住，或停在抽取结果页后再试。",
+                f"已在「跳过」处点了 {limit} 次，画面上仍找不到十连。已停止重抽。\n请确认动画是否卡住，或停在抽取结果页后再试。",
             )
             return
         self._skip_hunt_tries += 1
-        self.log(f"还没看到十连，再点一次跳过（{self._skip_hunt_tries}/5）。")
+        clicks = self._cfg_int("extra_skip_clicks")
+        self.log(f"还没看到十连，再点 {clicks} 次跳过（{self._skip_hunt_tries}/{limit}）。")
         self._awaiting_skip = True
         self.cycle.skip_once(self._hwnd, self.cfg)
 
     def _on_cycle_finished(self, reason: str) -> None:
+        self.cfg = load_config()
         if self._awaiting_skip:
             self._awaiting_skip = False
             if reason:
@@ -1363,7 +1390,7 @@ class GachaPage(QWidget):
                 return
             if reason.startswith("已再点跳过"):
                 self._page_after_reroll = True
-                self._settle.start(1200)
+                self._settle.start(self._cfg_int("extra_skip_after_ms"))
                 return
             self._finish_loop(reason)
             return
@@ -1381,4 +1408,4 @@ class GachaPage(QWidget):
         self._unknown_tries = 0
         self._page_after_reroll = True
         self._skip_hunt_tries = 1
-        self._settle.start(1200)
+        self._settle.start(self._cfg_int("after_skip_ms"))
