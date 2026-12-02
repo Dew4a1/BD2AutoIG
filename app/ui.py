@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import math
+import re
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPalette, QPixmap
@@ -94,6 +95,65 @@ def _gear_icon(size: int = 32, color: str = "#eceef2") -> QIcon:
     path.closeSubpath()
     path.addEllipse(center - hole, center - hole, hole * 2, hole * 2)
     painter.drawPath(path)
+    painter.end()
+    return QIcon(pixmap)
+
+
+_GITHUB_URL = "https://github.com/Dew4a1/BD2AutoIG"
+# GitHub invertocat。原路径末尾的圆弧已换成一段三次曲线，避免依赖 SVG 模块。
+_GITHUB_MARK = (
+    "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38"
+    " 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13"
+    "-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66"
+    ".07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15"
+    "-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0"
+    " 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82"
+    " 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01"
+    " 1.93-.01 2.2 0 .21.15.46.55.38"
+    "C13.798 14.493 15.999 11.428 16 8c0-4.42-3.58-8-8-8z"
+)
+
+
+def _github_icon(size: int = 32, color: str = "#eceef2") -> QIcon:
+    source = QPainterPath()
+    source.setFillRule(Qt.WindingFill)
+    tokens = re.findall(r"[MmCcZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?", _GITHUB_MARK)
+    index = 0
+    command = ""
+    cx = cy = 0.0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in "MmCcZz":
+            command = token
+            index += 1
+            if command in "Zz":
+                source.closeSubpath()
+            continue
+        if command == "M":
+            cx, cy = float(tokens[index]), float(tokens[index + 1])
+            source.moveTo(cx, cy)
+            index += 2
+        elif command == "C":
+            numbers = [float(tokens[index + offset]) for offset in range(6)]
+            source.cubicTo(*numbers)
+            cx, cy = numbers[4], numbers[5]
+            index += 6
+        elif command == "c":
+            numbers = [float(tokens[index + offset]) for offset in range(6)]
+            source.cubicTo(cx + numbers[0], cy + numbers[1], cx + numbers[2], cy + numbers[3], cx + numbers[4], cy + numbers[5])
+            cx += numbers[4]
+            cy += numbers[5]
+            index += 6
+        else:
+            break
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(color))
+    painter.scale(size / 16, size / 16)
+    painter.drawPath(source)
     painter.end()
     return QIcon(pixmap)
 
@@ -473,10 +533,32 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.gacha_page, "抽抽乐")
         tabs.addTab(self.collection_page, "服装收集")
         tabs.currentChanged.connect(self._on_tab_changed)
+        github = QPushButton()
+        github.setIcon(_github_icon())
+        github.setIconSize(QSize(16, 16))
+        github.setFixedSize(28, 28)
+        github.setCursor(Qt.PointingHandCursor)
+        github.setToolTip("GitHub")
+        github.setStyleSheet(
+            "QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0;"
+            " min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; }"
+            "QPushButton:hover { background: #2a2e38; }"
+            "QPushButton:pressed { background: #353a45; }"
+        )
+        github.clicked.connect(self._on_open_github)
+        corner = QWidget()
+        corner_row = QHBoxLayout(corner)
+        corner_row.setContentsMargins(0, 0, 8, 6)
+        corner_row.setSpacing(0)
+        corner_row.addWidget(github)
+        tabs.setCornerWidget(corner, Qt.TopRightCorner)
         layout.addWidget(tabs)
         self._tabs = tabs
 
         self.setCentralWidget(root)
+
+    def _on_open_github(self) -> None:
+        QDesktopServices.openUrl(QUrl(_GITHUB_URL))
 
     def _on_tab_changed(self, index: int) -> None:
         if self._tabs.tabText(index) == "服装收集":
