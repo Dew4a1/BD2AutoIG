@@ -16,8 +16,6 @@ _USER_DEFAULTS = {
     "stop_on_cycles": False,
     "stop_on_expected": False,
     "max_cycles": 30,
-    "action_interval_min_ms": 400,
-    "action_interval_max_ms": 1200,
     "focus_delay_min_ms": 40,
     "focus_delay_max_ms": 120,
     "reroll_delay_min_ms": 400,
@@ -109,19 +107,15 @@ _LEGACY_KEYS = frozenset(
         "delay_after_confirm_ms",
         "delay_skip_retry_ms",
         "delay_after_skip_ms",
+        "action_interval_min_ms",
+        "action_interval_max_ms",
     }
 )
 
 ACTION_INTERVAL_FLOOR_MS = 200
 ACTION_INTERVAL_CEILING_MS = 8000
-ACTION_INTERVAL_DEFAULT_MIN_MS = 400
-ACTION_INTERVAL_DEFAULT_MAX_MS = 1200
 MAX_CYCLES_FLOOR = 1
 MAX_CYCLES_CEILING = 999
-
-
-def clamp_action_interval(low: int, high: int) -> tuple[int, int]:
-    return clamp_ms_range(low, high, ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS)
 
 
 def clamp_ms_range(low, high, floor: int = 0, ceiling: int = ACTION_INTERVAL_CEILING_MS) -> tuple[int, int]:
@@ -160,10 +154,6 @@ _INTERVAL_PAIRS = (
 
 
 def _normalize_user(data: dict) -> dict:
-    data["action_interval_min_ms"], data["action_interval_max_ms"] = clamp_action_interval(
-        data.get("action_interval_min_ms", ACTION_INTERVAL_DEFAULT_MIN_MS),
-        data.get("action_interval_max_ms", ACTION_INTERVAL_DEFAULT_MAX_MS),
-    )
     for min_key, max_key in _INTERVAL_PAIRS:
         data[min_key], data[max_key] = clamp_ms_range(
             data[min_key], data[max_key], ACTION_INTERVAL_FLOOR_MS, ACTION_INTERVAL_CEILING_MS
@@ -201,11 +191,6 @@ def load_config(path: Path | None = None) -> dict:
     raw = read_json(target, default={})
     if isinstance(raw, dict) and raw:
         data.update(_pick(raw, _USER_KEYS))
-        for min_key, max_key in _INTERVAL_PAIRS:
-            if min_key not in raw:
-                data[min_key] = data["action_interval_min_ms"]
-            if max_key not in raw:
-                data[max_key] = data["action_interval_max_ms"]
         stored = {key: raw[key] for key in _USER_DEFAULTS if key in raw}
         leftover = any(key in raw for key in _CALIB_KEYS | _LEGACY_KEYS)
         normalized = _normalize_user(data)
