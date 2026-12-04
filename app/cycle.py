@@ -76,6 +76,7 @@ class OneCycle(QObject):
         self._queue: list[tuple[str, int, int]] = []
         self._done_reason = "一轮点击完成，请确认已回到抽取结果页。"
         self._running = False
+        self._held_point: tuple[str, float, float] | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._advance)
@@ -107,6 +108,7 @@ class OneCycle(QObject):
             return
         self._hwnd = hwnd
         self._cfg = {**load_calibration(), **cfg}
+        self._held_point = None
         self._running = True
         self._done_reason = done_reason
         self._queue = list(queue)
@@ -174,13 +176,18 @@ class OneCycle(QObject):
             if not (x0 <= cx <= x1 and y0 <= cy <= y1):
                 hw, hh = (x1 - x0) / 2, (y1 - y0) / 2
                 box = (cx - hw, cy - hh, cx + hw, cy + hh)
-        nx = ny = 0.0
-        for _ in range(8):
-            nx = random.uniform(box[0], box[2])
-            ny = random.uniform(box[1], box[3])
-            if not in_forbidden_zone(nx, ny):
-                break
+        held = self._held_point
+        if held is not None and held[0] == key:
+            nx, ny = held[1], held[2]
         else:
-            raise RuntimeError("目标落在「确定结果」区域，已取消点击")
+            nx = ny = 0.0
+            for _ in range(8):
+                nx = random.uniform(box[0], box[2])
+                ny = random.uniform(box[1], box[3])
+                if not in_forbidden_zone(nx, ny):
+                    break
+            else:
+                raise RuntimeError("目标落在「确定结果」区域，已取消点击")
+            self._held_point = (key, nx, ny)
         click_client(self._hwnd, nx, ny)
         self.logged.emit(f"已点击「{label}」。")
