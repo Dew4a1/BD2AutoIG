@@ -21,22 +21,22 @@ _USER_DEFAULTS = {
     "focus_delay_min_ms": 40,
     "focus_delay_max_ms": 120,
     "reroll_delay_min_ms": 400,
-    "reroll_delay_max_ms": 1200,
+    "reroll_delay_max_ms": 600,
     "confirm_delay_min_ms": 400,
-    "confirm_delay_max_ms": 1200,
+    "confirm_delay_max_ms": 600,
     "skip_delay_min_ms": 400,
-    "skip_delay_max_ms": 1200,
-    "skip_burst_count": 1,
+    "skip_delay_max_ms": 600,
+    "skip_burst_count": 5,
     "skip_burst_interval_min_ms": 40,
-    "skip_burst_interval_max_ms": 120,
-    "after_skip_ms": 1200,
+    "skip_burst_interval_max_ms": 80,
+    "after_skip_ms": 600,
     "locate_retry_max": 2,
-    "locate_retry_ms": 800,
-    "skip_hunt_max": 5,
+    "locate_retry_ms": 400,
+    "skip_hunt_max": 2,
     "extra_skip_delay_min_ms": 40,
-    "extra_skip_delay_max_ms": 120,
-    "extra_skip_clicks": 1,
-    "extra_skip_after_ms": 1200,
+    "extra_skip_delay_max_ms": 80,
+    "extra_skip_clicks": 5,
+    "extra_skip_after_ms": 400,
     "identify_retry_max": 3,
     "identify_retry_ms": 400,
     "want_any_enabled": False,
@@ -176,11 +176,11 @@ def _normalize_user(data: dict) -> dict:
         data[min_key], data[max_key] = clamp_ms_range(data[min_key], data[max_key])
     for key in ("after_skip_ms", "locate_retry_ms", "extra_skip_after_ms", "identify_retry_ms"):
         data[key] = clamp_count(data.get(key), 0, ACTION_INTERVAL_CEILING_MS, _USER_DEFAULTS[key])
-    data["skip_burst_count"] = clamp_count(data.get("skip_burst_count"), 1, 20, 1)
-    data["extra_skip_clicks"] = clamp_count(data.get("extra_skip_clicks"), 1, 20, 1)
-    data["locate_retry_max"] = clamp_count(data.get("locate_retry_max"), 1, 20, 2)
-    data["identify_retry_max"] = clamp_count(data.get("identify_retry_max"), 1, 20, 3)
-    data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, 5)
+    data["skip_burst_count"] = clamp_count(data.get("skip_burst_count"), 1, 20, _USER_DEFAULTS["skip_burst_count"])
+    data["extra_skip_clicks"] = clamp_count(data.get("extra_skip_clicks"), 1, 20, _USER_DEFAULTS["extra_skip_clicks"])
+    data["locate_retry_max"] = clamp_count(data.get("locate_retry_max"), 1, 20, _USER_DEFAULTS["locate_retry_max"])
+    data["identify_retry_max"] = clamp_count(data.get("identify_retry_max"), 1, 20, _USER_DEFAULTS["identify_retry_max"])
+    data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, _USER_DEFAULTS["skip_hunt_max"])
     data["max_cycles"] = clamp_max_cycles(data.get("max_cycles", 30))
     return {key: data[key] for key in _USER_DEFAULTS}
 
