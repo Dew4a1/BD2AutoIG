@@ -1192,7 +1192,8 @@ class GachaPage(QWidget):
             self.slot_strip.clear_results()
             return source, crops, [None] * len(crops)
         costume_ids, debug = self.library.identify_crops_debug(crops)
-        save_last_round(crops, costume_ids, debug, shot)
+        if self.cfg.get("save_last_round"):
+            save_last_round(crops, costume_ids, debug, shot)
         self.slot_strip.set_results(costume_ids, self._catalog)
         star, accept, reject = count_wanted(costume_ids, self._catalog, load_wanted(), load_progress())
         self.log(format_hits(costume_ids, self._catalog))

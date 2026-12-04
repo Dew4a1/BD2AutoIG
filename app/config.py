@@ -13,6 +13,7 @@ _USER_DEFAULTS = {
     "min_effective_5star": 4,
     "sound_enabled": True,
     "collect_mode": False,
+    "save_last_round": False,
     "stop_on_cycles": False,
     "stop_on_expected": False,
     "max_cycles": 30,
@@ -172,6 +173,7 @@ def _normalize_user(data: dict) -> dict:
     data["identify_retry_max"] = clamp_count(data.get("identify_retry_max"), 1, 20, _USER_DEFAULTS["identify_retry_max"])
     data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, _USER_DEFAULTS["skip_hunt_max"])
     data["max_cycles"] = clamp_max_cycles(data.get("max_cycles", 30))
+    data["save_last_round"] = bool(data.get("save_last_round", False))
     return {key: data[key] for key in _USER_DEFAULTS}
 
 
