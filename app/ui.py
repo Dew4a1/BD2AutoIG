@@ -54,7 +54,7 @@ from .samples import SampleLibrary, save_last_round
 from .slots import annotate_slots, crop_slots, resolve_slot_rects
 from .sound import play_sound
 from .spin_box import NumberEdit
-from .stats import record_pull
+from .stats import flush_stats, record_pull
 from .stats_page import StatsPage
 from .wanted import (
     WANT_LABELS,
@@ -563,6 +563,10 @@ class MainWindow(QMainWindow):
     def _on_tab_changed(self, index: int) -> None:
         if self._tabs.tabText(index) == "服装收集":
             self.collection_page.reload()
+
+    def closeEvent(self, event) -> None:
+        flush_stats()
+        super().closeEvent(event)
 
 
 class ScreenshotView(QLabel):
@@ -1348,6 +1352,7 @@ class GachaPage(QWidget):
         self._unknown_tries = 0
         self._awaiting_skip = False
         self._loop_mode = None
+        flush_stats()
         self._set_busy(False)
         self._refresh_sample_label()
         note = self._unlabeled_note()
@@ -1399,7 +1404,11 @@ class GachaPage(QWidget):
             self._settle.start(wait)
             return
         self._unknown_tries = 0
-        record_pull(costume_ids, self._catalog)
+        record_pull(
+            costume_ids,
+            self._catalog,
+            flush_interval=self._cfg_int("stats_flush_interval"),
+        )
         self.stats_changed.emit()
         if unknown:
             added = self._ingest_unknowns(shot, crops, unknown)

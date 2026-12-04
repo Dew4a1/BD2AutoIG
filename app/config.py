@@ -48,6 +48,7 @@ _USER_DEFAULTS = {
     "stop_hotkey": "F8",
     "match_threshold": 0.75,
     "max_unidentified": 3,
+    "stats_flush_interval": 100,
 }
 
 _CALIB_DEFAULTS = {
@@ -174,6 +175,7 @@ def _normalize_user(data: dict) -> dict:
     data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, _USER_DEFAULTS["skip_hunt_max"])
     data["max_cycles"] = clamp_max_cycles(data.get("max_cycles", 30))
     data["save_last_round"] = bool(data.get("save_last_round", False))
+    data["stats_flush_interval"] = clamp_count(data.get("stats_flush_interval"), 0, 10000, 100)
     return {key: data[key] for key in _USER_DEFAULTS}
 
 
