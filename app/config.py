@@ -217,6 +217,9 @@ def save_config(updates: dict, path: Path | None = None) -> dict:
     return data
 
 
+_CALIB: dict | None = None
+
+
 def migrate_legacy_calibration() -> bool:
     """旧版把点击框写在 config.json 里；只在还没有校准文件时搬一次。"""
     if CALIBRATION_PATH.exists() or not CONFIG_PATH.exists():
@@ -234,6 +237,9 @@ def migrate_legacy_calibration() -> bool:
 
 
 def load_calibration(path: Path | None = None) -> dict:
+    global _CALIB
+    if path is None and _CALIB is not None:
+        return copy.deepcopy(_CALIB)
     target = path or CALIBRATION_PATH
     if path is None:
         migrate_legacy_calibration()
@@ -241,13 +247,19 @@ def load_calibration(path: Path | None = None) -> dict:
     raw = read_json(target, default={})
     if isinstance(raw, dict) and raw:
         data.update(_pick(raw, _CALIB_KEYS))
-    return _normalize_calib(data)
+    normalized = _normalize_calib(data)
+    if path is None:
+        _CALIB = copy.deepcopy(normalized)
+    return normalized
 
 
 def save_calibration(updates: dict, path: Path | None = None) -> dict:
+    global _CALIB
     target = path or CALIBRATION_PATH
     data = load_calibration(target)
     data.update(_pick(updates, _CALIB_KEYS))
     data = _normalize_calib(data)
     write_json(target, data)
+    if path is None:
+        _CALIB = copy.deepcopy(data)
     return data

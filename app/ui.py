@@ -561,8 +561,11 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl(_GITHUB_URL))
 
     def _on_tab_changed(self, index: int) -> None:
-        if self._tabs.tabText(index) == "服装收集":
+        tab = self._tabs.tabText(index)
+        if tab == "服装收集":
             self.collection_page.reload()
+        elif tab == "抽抽乐":
+            self.gacha_page._refresh_eval_inputs()
 
     def closeEvent(self, event) -> None:
         flush_stats()
@@ -779,10 +782,12 @@ class GachaPage(QWidget):
         self._awaiting_skip = False
         self._session_unlabeled = 0
         self._catalog = catalog_map()
+        self._wanted = load_wanted()
+        self._progress = load_progress()
         self.library = SampleLibrary()
         self.preview = ScreenshotView()
         self.stats_page = StatsPage()
-        self.stats_changed.connect(self.stats_page.refresh)
+        self.stats_changed.connect(self._on_stats_changed)
         self.cycle = OneCycle(self)
         self.cycle.logged.connect(self.log)
         self.cycle.finished.connect(self._on_cycle_finished)
@@ -1124,6 +1129,14 @@ class GachaPage(QWidget):
     def _save_cfg(self, updates: dict) -> None:
         self.cfg = save_config(updates)
 
+    def _refresh_eval_inputs(self) -> None:
+        self._wanted = load_wanted()
+        self._progress = load_progress()
+
+    def _on_stats_changed(self) -> None:
+        if self.right_stack.currentIndex() == 1:
+            self.stats_page.refresh()
+
     def _on_open_flow(self) -> None:
         FlowDialog(self).exec()
 
@@ -1131,6 +1144,7 @@ class GachaPage(QWidget):
         self._ensure_stop_expected()
         WantedDialog(self).exec()
         self.cfg = load_config()
+        self._refresh_eval_inputs()
 
     def eventFilter(self, watched, event: QEvent):
         if event.type() in (QEvent.MouseButtonPress, QEvent.Wheel, QEvent.FocusIn):
@@ -1187,8 +1201,6 @@ class GachaPage(QWidget):
         show_alert(self, title, message)
 
     def _show_slots(self, shot: QPixmap) -> tuple[str, list[QPixmap], list[str | None]]:
-        self._catalog = catalog_map()
-        self.library.reload_labels()
         rects, source = resolve_slot_rects(shot, self.cfg)
         self.preview.set_shot(annotate_slots(shot, self.cfg, rects))
         crops = crop_slots(shot, self.cfg, rects)
@@ -1199,7 +1211,7 @@ class GachaPage(QWidget):
         if self.cfg.get("save_last_round"):
             save_last_round(crops, costume_ids, debug, shot)
         self.slot_strip.set_results(costume_ids, self._catalog)
-        star, accept, reject = count_wanted(costume_ids, self._catalog, load_wanted(), load_progress())
+        star, accept, reject = count_wanted(costume_ids, self._catalog, self._wanted, self._progress)
         self.log(format_hits(costume_ids, self._catalog))
         self.log(
             f"本轮抽中 {star + accept + reject} 个5星服装，其中 {format_wanted_counts(star, accept, reject)}"
@@ -1207,6 +1219,9 @@ class GachaPage(QWidget):
         return source, crops, costume_ids
 
     def _on_locate(self) -> None:
+        self.cfg = load_config()
+        self._refresh_eval_inputs()
+        self.library.reload_labels()
         found = self._find_game()
         if found is None:
             return
@@ -1283,7 +1298,6 @@ class GachaPage(QWidget):
             self.log(f"还剩 {self._collect_remaining} 轮重抽。不会点「确定结果」。")
         else:
             self.log("继续重抽。不会点「确定结果」。")
-        self.cfg = load_config()
         self.cycle.start(self._hwnd, self.cfg)
 
     def _on_start_or_stop(self) -> None:
@@ -1308,6 +1322,7 @@ class GachaPage(QWidget):
             return
         if not self._ensure_labels():
             return
+        self._refresh_eval_inputs()
         found = self._find_game()
         if found is None:
             return
@@ -1376,7 +1391,6 @@ class GachaPage(QWidget):
         return int(self.cfg[key])
 
     def _evaluate_page(self, shot: QPixmap, after_reroll: bool) -> None:
-        self.cfg = load_config()
         source, crops, costume_ids = self._show_slots(shot)
         if source != "detect":
             if after_reroll:
@@ -1430,8 +1444,8 @@ class GachaPage(QWidget):
         star, accept, reject = count_wanted(
             costume_ids,
             self._catalog,
-            load_wanted(),
-            load_progress(),
+            self._wanted,
+            self._progress,
         )
         counts = format_wanted_counts(star, accept, reject)
         if self._stop_on_expected() and meets_expected(star, accept, reject, self.cfg):

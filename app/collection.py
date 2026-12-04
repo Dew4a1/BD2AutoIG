@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .jsonutil import read_json, write_json
@@ -230,11 +230,19 @@ def save_progress(progress: dict[str, int], path: Path | None = None) -> None:
     write_json(target, {"owned": dict(sorted(progress.items()))})
 
 
+_CATALOG_CACHE: list[Costume] | None = None
+
+
 def scan_catalog(avatars_dir: Path | None = None) -> list[Costume]:
+    global _CATALOG_CACHE
+    if avatars_dir is None and _CATALOG_CACHE is not None:
+        return [replace(item) for item in _CATALOG_CACHE]
     costumes = _load_costumes_file(COSTUMES_PATH)
-    if costumes:
-        return costumes
-    return _scan_icons(avatars_dir or AVATARS_DIR)
+    if not costumes:
+        costumes = _scan_icons(avatars_dir or AVATARS_DIR)
+    if avatars_dir is None:
+        _CATALOG_CACHE = [replace(item) for item in costumes]
+    return costumes
 
 
 def load_collection() -> list[Costume]:
