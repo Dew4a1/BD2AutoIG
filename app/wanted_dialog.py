@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from .collection import ELEMENT_LABELS, ELEMENTS
 from .collection_page import CARD_ICON, PLUS_FILTERS, CostumeCardFrame, FixedIcon, FlowHost, FlowLayout
-from .dialogs import show_alert
+from .dialogs import ask_confirm, show_alert
 from .config import load_config, save_config
 from .spin_box import NumberEdit
 from .icon_image import costume_pixmap
@@ -520,3 +520,26 @@ class WantedDialog(QDialog):
         self.scroll.setWidget(root)
         for host in root.findChildren(FlowHost):
             host.sync_height()
+
+    def _has_unsaved_edits(self) -> bool:
+        if self.mode != "edit" or not self.pending:
+            return False
+        return any(
+            costume.key in self.pending
+            and self.pending[costume.key] != resolve_wanted(costume, self.mapping)
+            for costume in self.costumes
+        )
+
+    def _confirm_discard(self) -> bool:
+        if not self._has_unsaved_edits():
+            return True
+        return ask_confirm(
+            self,
+            "预期结果设置",
+            "似乎没有保存服装需求度设置，确认关闭窗口吗？",
+        )
+
+    def reject(self) -> None:
+        if not self._confirm_discard():
+            return
+        super().reject()
