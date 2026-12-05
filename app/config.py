@@ -44,6 +44,8 @@ _USER_DEFAULTS = {
     "want_ok_min": 4,
     "want_star_min": 1,
     "want_star_ok_min": 2,
+    "wanted_sort_by": "default",
+    "wanted_sort_asc": True,
     "stop_hotkey": "F8",
     "match_threshold": 0.75,
     "max_unidentified": 3,
@@ -172,6 +174,8 @@ def _normalize_user(data: dict) -> dict:
     data["identify_retry_max"] = clamp_count(data.get("identify_retry_max"), 1, 20, _USER_DEFAULTS["identify_retry_max"])
     data["skip_hunt_max"] = clamp_count(data.get("skip_hunt_max"), 1, 20, _USER_DEFAULTS["skip_hunt_max"])
     data["max_cycles"] = clamp_max_cycles(data.get("max_cycles", 30))
+    data["wanted_sort_by"] = data.get("wanted_sort_by") if data.get("wanted_sort_by") in {"default", "plus"} else "default"
+    data["wanted_sort_asc"] = bool(data.get("wanted_sort_asc", True))
     return {key: data[key] for key in _USER_DEFAULTS}
 
 
