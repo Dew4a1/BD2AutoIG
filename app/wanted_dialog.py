@@ -33,6 +33,8 @@ from .wanted import (
     save_wanted,
 )
 
+WANTED_PLUS_FILTERS = PLUS_FILTERS + (("lt5", "未满+5"),)
+
 
 class WantedCard(CostumeCardFrame):
     def __init__(
@@ -285,7 +287,7 @@ class WantedDialog(QDialog):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         self.plus_buttons: dict[str, QPushButton] = {}
-        for key, label in PLUS_FILTERS:
+        for key, label in WANTED_PLUS_FILTERS:
             button = self._chip(label)
             button.setMinimumWidth(40)
             button.clicked.connect(lambda _checked=False, value=key: self._set_plus_filter(value))
@@ -308,6 +310,8 @@ class WantedDialog(QDialog):
             items = [item for item in items if item.element == self.element_filter]
         if self.plus_filter == "none":
             items = [item for item in items if item.plus is None]
+        elif self.plus_filter == "lt5":
+            items = [item for item in items if item.plus is None or item.plus < 5]
         elif self.plus_filter != "all":
             plus = int(self.plus_filter)
             items = [item for item in items if item.plus == plus]
