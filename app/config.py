@@ -22,6 +22,9 @@ _USER_DEFAULTS = {
     "reroll_delay_max_ms": 600,
     "confirm_delay_min_ms": 400,
     "confirm_delay_max_ms": 600,
+    "confirm_burst_count": 1,
+    "confirm_burst_interval_min_ms": 40,
+    "confirm_burst_interval_max_ms": 120,
     "skip_delay_min_ms": 400,
     "skip_delay_max_ms": 600,
     "skip_burst_count": 5,
@@ -83,6 +86,9 @@ _FLOW_TIMING_KEYS = (
     "reroll_delay_max_ms",
     "confirm_delay_min_ms",
     "confirm_delay_max_ms",
+    "confirm_burst_count",
+    "confirm_burst_interval_min_ms",
+    "confirm_burst_interval_max_ms",
     "skip_delay_min_ms",
     "skip_delay_max_ms",
     "skip_burst_count",
@@ -160,12 +166,14 @@ def _normalize_user(data: dict) -> dict:
         )
     for min_key, max_key in (
         ("focus_delay_min_ms", "focus_delay_max_ms"),
+        ("confirm_burst_interval_min_ms", "confirm_burst_interval_max_ms"),
         ("skip_burst_interval_min_ms", "skip_burst_interval_max_ms"),
         ("extra_skip_delay_min_ms", "extra_skip_delay_max_ms"),
     ):
         data[min_key], data[max_key] = clamp_ms_range(data[min_key], data[max_key])
     for key in ("after_skip_ms", "locate_retry_ms", "extra_skip_after_ms", "identify_retry_ms"):
         data[key] = clamp_count(data.get(key), 0, ACTION_INTERVAL_CEILING_MS, _USER_DEFAULTS[key])
+    data["confirm_burst_count"] = clamp_count(data.get("confirm_burst_count"), 1, 20, _USER_DEFAULTS["confirm_burst_count"])
     data["skip_burst_count"] = clamp_count(data.get("skip_burst_count"), 1, 20, _USER_DEFAULTS["skip_burst_count"])
     data["extra_skip_clicks"] = clamp_count(data.get("extra_skip_clicks"), 1, 20, _USER_DEFAULTS["extra_skip_clicks"])
     data["locate_retry_max"] = clamp_count(data.get("locate_retry_max"), 1, 20, _USER_DEFAULTS["locate_retry_max"])
