@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 import math
 import re
+import time
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPalette, QPixmap
@@ -774,6 +775,7 @@ class GachaPage(QWidget):
         self._skip_hunt_tries = 0
         self._awaiting_skip = False
         self._session_unlabeled = 0
+        self._round_started_at = None
         self._catalog = catalog_map()
         self.library = SampleLibrary()
         self.preview = ScreenshotView()
@@ -782,6 +784,7 @@ class GachaPage(QWidget):
         self.cycle = OneCycle(self)
         self.cycle.logged.connect(self.log)
         self.cycle.finished.connect(self._on_cycle_finished)
+        self._round_started_at: float | None = None
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.timeout.connect(self._on_settle)
@@ -1279,6 +1282,7 @@ class GachaPage(QWidget):
         else:
             self.log("继续重抽。不会点「确定结果」。")
         self.cfg = load_config()
+        self._round_started_at = time.monotonic()
         self.cycle.start(self._hwnd, self.cfg)
 
     def _on_start_or_stop(self) -> None:
@@ -1317,6 +1321,7 @@ class GachaPage(QWidget):
         self._skip_hunt_tries = 0
         self._awaiting_skip = False
         self._session_unlabeled = 0
+        self._round_started_at = None
         self._set_busy(True)
         mode = "采集开启" if self._collect_on() else "采集关闭"
         stops = []
@@ -1347,6 +1352,7 @@ class GachaPage(QWidget):
         self._unknown_tries = 0
         self._awaiting_skip = False
         self._loop_mode = None
+        self._round_started_at = None
         self._set_busy(False)
         self._refresh_sample_label()
         note = self._unlabeled_note()
@@ -1398,7 +1404,11 @@ class GachaPage(QWidget):
             self._settle.start(wait)
             return
         self._unknown_tries = 0
-        record_pull(costume_ids, self._catalog)
+        elapsed_sec: float | None = None
+        if after_reroll and self._round_started_at is not None:
+            elapsed_sec = max(0.0, time.monotonic() - self._round_started_at)
+        self._round_started_at = None
+        record_pull(costume_ids, self._catalog, duration_sec=elapsed_sec)
         self.stats_changed.emit()
         if unknown:
             added = self._ingest_unknowns(shot, crops, unknown)
@@ -1424,8 +1434,9 @@ class GachaPage(QWidget):
             load_progress(),
         )
         counts = format_wanted_counts(star, accept, reject)
+        elapsed_note = f"（耗时 {elapsed_sec:.2f}s）" if elapsed_sec is not None else ""
         if self._stop_on_expected() and meets_expected(star, accept, reject, self.cfg):
-            self._finish_loop(f"本轮 {counts}，已符合预期。请手动点金色「确定结果」。")
+            self._finish_loop(f"本轮 {counts}{elapsed_note}，已符合预期。请手动点金色「确定结果」。")
             extra = self._unlabeled_note()
             self._alert(
                 "已达到条件",
@@ -1441,9 +1452,9 @@ class GachaPage(QWidget):
                 self._alert("循环结束", note, "error")
             return
         if self._stop_on_expected():
-            self.log(f"本轮 {counts}，未达标，继续重抽。")
+            self.log(f"本轮 {counts}{elapsed_note}，未达标，继续重抽。")
         else:
-            self.log(f"本轮 {counts}，继续重抽。")
+            self.log(f"本轮 {counts}{elapsed_note}，继续重抽。")
         self._start_reroll()
 
     def _retry_skip_or_stop(self) -> None:
