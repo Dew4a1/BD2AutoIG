@@ -22,6 +22,7 @@ from .config import (
     ACTION_INTERVAL_CEILING_MS,
     ACTION_INTERVAL_FLOOR_MS,
     flow_timing_defaults,
+    flow_timing_extreme,
     load_config,
     save_config,
 )
@@ -581,6 +582,9 @@ class FlowView(QGraphicsView):
     def reset_timing(self) -> None:
         self._chart.apply_timing(flow_timing_defaults())
 
+    def apply_extreme_timing(self) -> None:
+        self._chart.apply_timing(flow_timing_extreme())
+
 
 class FlowDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -601,16 +605,8 @@ class FlowDialog(QDialog):
         bar.setContentsMargins(12, 12, 12, 12)
         bar.setSpacing(16)
         self._editing = False
-        self._reset_btn = QPushButton("还原默认设置")
-        self._reset_btn.setCursor(Qt.PointingHandCursor)
-        self._reset_btn.setFixedSize(132, 32)
-        self._reset_btn.setStyleSheet(
-            "QPushButton { background: #e24b4b; color: #eceef2; border: 1px solid #e24b4b;"
-            " border-radius: 8px; padding: 4px 12px; min-height: 32px; max-height: 32px; font-weight: 500; }"
-            "QPushButton:hover { background: #ff6b6b; border-color: #ff6b6b; color: #eceef2; }"
-            "QPushButton:pressed { background: #c93b3b; border-color: #c93b3b; }"
-        )
-        self._reset_btn.clicked.connect(self._reset_timing)
+        self._reset_btn = self._danger_button("还原默认设置", self._reset_timing)
+        self._extreme_btn = self._danger_button("使用极限设置", self._apply_extreme_timing)
         self._edit_btn = QPushButton("编辑")
         self._edit_btn.setCursor(Qt.PointingHandCursor)
         self._edit_btn.setFixedSize(72, 32)
@@ -618,6 +614,7 @@ class FlowDialog(QDialog):
         self._show_edit_button()
         bar.addStretch()
         bar.addWidget(self._reset_btn)
+        bar.addWidget(self._extreme_btn)
         bar.addWidget(self._edit_btn)
         layout.addWidget(bar_host)
         self._view = FlowView()
@@ -661,13 +658,42 @@ class FlowDialog(QDialog):
             return
         super().closeEvent(event)
 
-    def _reset_timing(self) -> None:
-        self._view.reset_timing()
+    def _danger_button(self, text: str, handler) -> QPushButton:
+        btn = QPushButton(text)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setFixedSize(132, 32)
+        btn.setStyleSheet(
+            "QPushButton { background: #e24b4b; color: #eceef2; border: 1px solid #e24b4b;"
+            " border-radius: 8px; padding: 4px 12px; min-height: 32px; max-height: 32px; font-weight: 500; }"
+            "QPushButton:hover { background: #ff6b6b; border-color: #ff6b6b; color: #eceef2; }"
+            "QPushButton:pressed { background: #c93b3b; border-color: #c93b3b; }"
+        )
+        btn.clicked.connect(handler)
+        return btn
+
+    def _finish_preset_apply(self) -> None:
         self._view.save_timing()
         if self._editing:
             self._editing = False
             self._view.set_editing(False)
             self._show_edit_button()
+
+    def _reset_timing(self) -> None:
+        self._view.reset_timing()
+        self._finish_preset_apply()
+
+    def _apply_extreme_timing(self) -> None:
+        if not ask_confirm(
+            self,
+            "使用极限设置",
+            "此操作将清空当前参数设置并应用极限参数。\n"
+            "在配置较低的电脑或网络环境下可能效果不佳，需自行微调。\n\n"
+            "确认继续吗？",
+            danger=True,
+        ):
+            return
+        self._view.apply_extreme_timing()
+        self._finish_preset_apply()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
