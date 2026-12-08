@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import random
 import time
 from ctypes import wintypes
@@ -24,6 +25,7 @@ MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 SW_RESTORE = 9
 VK_F8 = 0x77
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 # 金色「确定结果 / 购买」所在区域，任何点击都不得落入。
 _FORBIDDEN = ((0.82, 0.85, 1.0, 1.0),)
@@ -56,6 +58,17 @@ user32.SetCursorPos.restype = wintypes.BOOL
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 kernel32.GetCurrentProcessId.restype = wintypes.DWORD
+kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.QueryFullProcessImageNameW.argtypes = (
+    wintypes.HANDLE,
+    wintypes.DWORD,
+    wintypes.LPWSTR,
+    ctypes.POINTER(wintypes.DWORD),
+)
+kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+kernel32.CloseHandle.restype = wintypes.BOOL
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -89,6 +102,7 @@ class GameWindow:
     title: str
     width: int
     height: int
+    exe_name: str = ""
 
 
 _SKIP_IN_TITLE = (
@@ -98,6 +112,42 @@ _SKIP_IN_TITLE = (
     "brave",
     "opera",
     "iexplore",
+)
+_SKIP_EXE_NAMES = frozenset(
+    {
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe",
+        "brave.exe",
+        "opera.exe",
+        "iexplore.exe",
+        "vivaldi.exe",
+        "arc.exe",
+        "antigravity.exe",
+        "code.exe",
+        "code - insiders.exe",
+        "cursor.exe",
+        "windsurf.exe",
+        "pycharm64.exe",
+        "idea64.exe",
+        "devenv.exe",
+        "windowsterminal.exe",
+        "cmd.exe",
+        "powershell.exe",
+        "pwsh.exe",
+        "explorer.exe",
+    }
+)
+_EXACT_GAME_TITLES = frozenset(
+    {
+        "browndust ii",
+        "browndust 2",
+        "browndust2",
+        "棕色尘埃2",
+        "棕色尘埃 2",
+        "棕色塵埃2",
+        "棕色塵埃 2",
+    }
 )
 _HELPER_TITLE_MARKERS = (
     "无限泡影",
@@ -126,10 +176,34 @@ def _window_pid(hwnd: int) -> int:
     return int(process_id.value)
 
 
+def _window_exe_name(hwnd: int) -> str:
+    pid = _window_pid(hwnd)
+    if pid <= 0:
+        return ""
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(512)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return ""
+        return os.path.basename(buffer.value).lower()
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _is_own_window(hwnd: int, title: str) -> bool:
     if _window_pid(hwnd) == _SELF_PID:
         return True
     return _looks_like_helper(title)
+
+
+def _is_game_exe(exe_name: str) -> bool:
+    if not exe_name or exe_name in _SKIP_EXE_NAMES:
+        return False
+    stem = os.path.splitext(exe_name)[0]
+    return "browndust" in stem or "棕色尘埃" in stem or "棕色塵埃" in stem
 
 
 def _is_game_title(title: str) -> bool:
@@ -139,8 +213,14 @@ def _is_game_title(title: str) -> bool:
     return lowered.startswith("browndust") or title.strip().startswith("棕色尘埃")
 
 
-def _rank(window: GameWindow) -> tuple[int, int]:
-    return (1 if _is_game_title(window.title) else 0, window.width * window.height)
+def _rank(window: GameWindow) -> tuple[int, int, int, int]:
+    lowered = window.title.lower().strip()
+    return (
+        1 if _is_game_exe(window.exe_name) else 0,
+        1 if lowered in _EXACT_GAME_TITLES else 0,
+        1 if _is_game_title(window.title) else 0,
+        window.width * window.height,
+    )
 
 
 def _window_title(hwnd: int) -> str:
@@ -207,15 +287,18 @@ def list_game_windows(keywords: list[str]) -> list[GameWindow]:
             return True
         if _looks_like_browser(title):
             return True
+        exe_name = _window_exe_name(hwnd)
+        if exe_name in _SKIP_EXE_NAMES:
+            return True
         haystack = title.lower()
         if not any(key in haystack for key in lowered):
             return True
         width, height = _client_size(hwnd)
-        min_w = _MIN_GAME_CLIENT if _is_game_title(title) else _MIN_OTHER_CLIENT
+        min_w = _MIN_GAME_CLIENT if (_is_game_title(title) or _is_game_exe(exe_name)) else _MIN_OTHER_CLIENT
         min_h = min_w
         if width < min_w or height < min_h:
             return True
-        found.append(GameWindow(int(hwnd), title, width, height))
+        found.append(GameWindow(int(hwnd), title, width, height, exe_name=exe_name))
         return True
 
     c_callback = WNDENUMPROC(callback)
