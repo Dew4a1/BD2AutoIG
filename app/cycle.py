@@ -23,18 +23,37 @@ def _pair(cfg: dict, min_key: str, max_key: str) -> tuple[int, int]:
     return low, high
 
 
+def _append_burst_steps(
+    steps: list[tuple[str, int, int]],
+    name: str,
+    count: int,
+    before: tuple[int, int],
+    between: tuple[int, int],
+) -> None:
+    for index in range(max(1, count)):
+        low, high = before if index == 0 else between
+        steps.append((name, low, high))
+
+
 def main_steps(cfg: dict) -> list[tuple[str, int, int]]:
     steps = [
         ("focus", *_pair(cfg, "focus_delay_min_ms", "focus_delay_max_ms")),
         ("reroll", *_pair(cfg, "reroll_delay_min_ms", "reroll_delay_max_ms")),
-        ("confirm", *_pair(cfg, "confirm_delay_min_ms", "confirm_delay_max_ms")),
     ]
-    count = max(1, int(cfg.get("skip_burst_count", 1)))
-    before = _pair(cfg, "skip_delay_min_ms", "skip_delay_max_ms")
-    between = _pair(cfg, "skip_burst_interval_min_ms", "skip_burst_interval_max_ms")
-    for index in range(count):
-        low, high = before if index == 0 else between
-        steps.append(("skip", low, high))
+    _append_burst_steps(
+        steps,
+        "confirm",
+        int(cfg.get("confirm_burst_count", 1)),
+        _pair(cfg, "confirm_delay_min_ms", "confirm_delay_max_ms"),
+        _pair(cfg, "confirm_burst_interval_min_ms", "confirm_burst_interval_max_ms"),
+    )
+    _append_burst_steps(
+        steps,
+        "skip",
+        int(cfg.get("skip_burst_count", 1)),
+        _pair(cfg, "skip_delay_min_ms", "skip_delay_max_ms"),
+        _pair(cfg, "skip_burst_interval_min_ms", "skip_burst_interval_max_ms"),
+    )
     return steps
 
 

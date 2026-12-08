@@ -70,7 +70,7 @@ _NODES = (
     ("proc", "", 344, 1552),
     ("proc", "点击「再抽一次」1次", 344, 1652),
     ("proc", "", 344, 1752),
-    ("proc", "点击「确认」1次", 344, 1852),
+    ("proc", "", 344, 1852),
     ("proc", "", 344, 1952),
     ("proc", "", 344, 2052),
     ("proc", "", 344, 2152),
@@ -126,16 +126,27 @@ class CycleFlowChart(QWidget):
         self._place(self._count_row("已重试", "locate_retry_max", 1, 20, "次？"), 4)
         self._place(self._ms_row("等待", "locate_retry_ms", ceiling), 5)
         self._place(self._count_row("已重试", "skip_hunt_max", 1, 20, "次？"), 6)
-        self._place(self._skip_box("extra_skip_clicks", "extra_skip_delay_min_ms", "extra_skip_delay_max_ms", 0), 7)
+        self._place(self._burst_box("跳过", "extra_skip_clicks", "extra_skip_delay_min_ms", "extra_skip_delay_max_ms", 0), 7)
         self._place(self._ms_row("等待", "extra_skip_after_ms", ceiling), 8)
         self._place(self._count_row("已重试", "identify_retry_max", 1, 20, "次？"), 11)
         self._place(self._ms_row("等待", "identify_retry_ms", ceiling), 12)
         self._place(self._range_row("等待", "focus_delay_min_ms", "focus_delay_max_ms", 0, ceiling), 17)
         self._place(self._range_row("等待", "reroll_delay_min_ms", "reroll_delay_max_ms", floor, ceiling), 19)
         self._place(self._range_row("等待", "confirm_delay_min_ms", "confirm_delay_max_ms", floor, ceiling), 21)
+        self._place(
+            self._burst_box(
+                "确认",
+                "confirm_burst_count",
+                "confirm_burst_interval_min_ms",
+                "confirm_burst_interval_max_ms",
+                0,
+            ),
+            22,
+        )
         self._place(self._range_row("等待", "skip_delay_min_ms", "skip_delay_max_ms", floor, ceiling), 23)
         self._place(
-            self._skip_box(
+            self._burst_box(
+                "跳过",
                 "skip_burst_count",
                 "skip_burst_interval_min_ms",
                 "skip_burst_interval_max_ms",
@@ -219,13 +230,13 @@ class CycleFlowChart(QWidget):
         layout.addWidget(self._ink_label("ms", row))
         return row
 
-    def _skip_box(self, count_key: str, min_key: str, max_key: str, floor: int) -> QWidget:
+    def _burst_box(self, label: str, count_key: str, min_key: str, max_key: str, floor: int) -> QWidget:
         box = QWidget(self)
         box.setStyleSheet("background: transparent;")
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        layout.addWidget(self._count_row("连续点击「跳过」", count_key, 1, 20, "次"))
+        layout.addWidget(self._count_row(f"连续点击「{label}」", count_key, 1, 20, "次"))
         layout.addWidget(self._range_row("每次间隔", min_key, max_key, floor, ACTION_INTERVAL_CEILING_MS))
         return box
 
