@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from .collection import ELEMENT_LABELS, ELEMENTS
 from .collection_page import CARD_ICON, PLUS_FILTERS, CostumeCardFrame, FixedIcon, FlowHost, FlowLayout
-from .dialogs import show_alert
+from .dialogs import ask_confirm, show_alert
 from .config import load_config, save_config
 from .spin_box import NumberEdit
 from .icon_image import costume_pixmap
@@ -32,6 +33,42 @@ from .wanted import (
     resolve_wanted,
     save_wanted,
 )
+
+WANTED_PLUS_FILTERS = PLUS_FILTERS + (("lt5", "未满+5"),)
+SORT_OPTIONS = (("default", "默认"), ("plus", "加值"))
+
+
+def _sort_dir_icon(ascending: bool, size: int = 16, color: str = "#eceef2") -> QIcon:
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    scale = size / 16.0
+    painter.scale(scale, scale)
+    pen = QPen(QColor(color), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    painter.setPen(pen)
+
+    # 左侧箭头（正序向上，反序向下）
+    arrow = QPainterPath()
+    arrow.moveTo(4.5, 3.0)
+    arrow.lineTo(4.5, 13.0)
+    if ascending:
+        arrow.moveTo(2.0, 5.5)
+        arrow.lineTo(4.5, 3.0)
+        arrow.lineTo(7.0, 5.5)
+    else:
+        arrow.moveTo(2.0, 10.5)
+        arrow.lineTo(4.5, 13.0)
+        arrow.lineTo(7.0, 10.5)
+    painter.drawPath(arrow)
+
+    # 右侧阶梯横线（正序上短下长，反序上长下短）
+    widths = (2.5, 4.2, 6.0) if ascending else (6.0, 4.2, 2.5)
+    for y, width in zip((4.0, 8.0, 12.0), widths):
+        painter.drawLine(8.5, y, 8.5 + width, y)
+
+    painter.end()
+    return QIcon(pixmap)
 
 
 class WantedCard(CostumeCardFrame):
@@ -121,12 +158,16 @@ class WantedDialog(QDialog):
         self.cfg = load_config()
         self.mapping = load_wanted()
         self.costumes = [item for item in resident_costumes() if item.stars >= 5]
+        self._default_order = {item.key: idx for idx, item in enumerate(self.costumes)}
         self.mode = "view"
         self.edit_kind = "single"
         self.selected_keys: set[str] = set()
         self.pending: dict[str, str] = {}
         self.element_filter = "all"
         self.plus_filter = "all"
+        sort_by = self.cfg.get("wanted_sort_by", "default")
+        self.sort_by = sort_by if sort_by in {"default", "plus"} else "default"
+        self.sort_asc = bool(self.cfg.get("wanted_sort_asc", True))
 
         layout = QVBoxLayout(self)
         tabs = QTabWidget()
@@ -219,6 +260,7 @@ class WantedDialog(QDialog):
         filter_box.addLayout(self._filter_row("属性", self._element_filters()))
         filter_box.addLayout(self._filter_row("加值", self._plus_filters()))
         box.addWidget(self.filter_panel)
+        box.addLayout(self._filter_row("排序", self._sort_controls()))
         self.batch_bar = QWidget()
         batch_row = QHBoxLayout(self.batch_bar)
         batch_row.setContentsMargins(0, 0, 0, 0)
@@ -285,7 +327,7 @@ class WantedDialog(QDialog):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         self.plus_buttons: dict[str, QPushButton] = {}
-        for key, label in PLUS_FILTERS:
+        for key, label in WANTED_PLUS_FILTERS:
             button = self._chip(label)
             button.setMinimumWidth(40)
             button.clicked.connect(lambda _checked=False, value=key: self._set_plus_filter(value))
@@ -293,6 +335,58 @@ class WantedDialog(QDialog):
             row.addWidget(button)
         self.plus_buttons["all"].setChecked(True)
         return group
+
+    def _sort_controls(self) -> QWidget:
+        group = QWidget()
+        row = QHBoxLayout(group)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        self.sort_buttons: dict[str, QPushButton] = {}
+        for key, label in SORT_OPTIONS:
+            button = self._chip(label)
+            button.clicked.connect(lambda _checked=False, value=key: self._set_sort_by(value))
+            self.sort_buttons[key] = button
+            row.addWidget(button)
+        self.sort_buttons[self.sort_by].setChecked(True)
+        self.sort_dir_btn = QPushButton()
+        self.sort_dir_btn.setObjectName("Chip")
+        self.sort_dir_btn.setFixedSize(36, 28)
+        self.sort_dir_btn.setIconSize(QSize(16, 16))
+        self.sort_dir_btn.setCursor(Qt.PointingHandCursor)
+        self.sort_dir_btn.clicked.connect(self._toggle_sort_dir)
+        self._sync_sort_dir_btn()
+        row.addWidget(self.sort_dir_btn)
+        return group
+
+    def _sync_sort_dir_btn(self) -> None:
+        self.sort_dir_btn.setIcon(_sort_dir_icon(self.sort_asc))
+        self.sort_dir_btn.setToolTip(
+            "当前：正序（点击切换反序）" if self.sort_asc else "当前：反序（点击切换正序）"
+        )
+
+    def _set_sort_by(self, value: str) -> None:
+        if self.sort_by == value:
+            return
+        self.sort_by = value
+        self._save_expected({"wanted_sort_by": value})
+        self.reload()
+
+    def _toggle_sort_dir(self) -> None:
+        self.sort_asc = not self.sort_asc
+        self._sync_sort_dir_btn()
+        self._save_expected({"wanted_sort_asc": self.sort_asc})
+        self.reload()
+
+    @staticmethod
+    def _plus_rank(costume) -> int:
+        return -1 if costume.plus is None else int(costume.plus)
+
+    def _sorted_items(self, items: list) -> list:
+        if self.sort_by == "plus":
+            if self.sort_asc:
+                return sorted(items, key=lambda c: (self._plus_rank(c), self._default_order[c.key]))
+            return sorted(items, key=lambda c: (-self._plus_rank(c), self._default_order[c.key]))
+        return list(items) if self.sort_asc else list(reversed(items))
 
     def _set_element(self, value: str) -> None:
         self.element_filter = value
@@ -308,10 +402,12 @@ class WantedDialog(QDialog):
             items = [item for item in items if item.element == self.element_filter]
         if self.plus_filter == "none":
             items = [item for item in items if item.plus is None]
+        elif self.plus_filter == "lt5":
+            items = [item for item in items if item.plus is None or item.plus < 5]
         elif self.plus_filter != "all":
             plus = int(self.plus_filter)
             items = [item for item in items if item.plus == plus]
-        return items
+        return self._sorted_items(items)
 
     def _field_label(self, text: str) -> QLabel:
         label = QLabel(text)
@@ -506,13 +602,37 @@ class WantedDialog(QDialog):
                 (WANT_LABELS[WANT_REJECT], buckets[WANT_REJECT]),
             )
             for heading, items in sections:
-                label = QLabel(f"{heading}（{len(items)}）")
+                ordered = self._sorted_items(items)
+                label = QLabel(f"{heading}（{len(ordered)}）")
                 label.setObjectName("Heading")
                 box.addWidget(label)
-                box.addWidget(self._make_flow(items))
+                box.addWidget(self._make_flow(ordered))
         else:
             box.addWidget(self._make_flow(self._visible()))
         box.addStretch()
         self.scroll.setWidget(root)
         for host in root.findChildren(FlowHost):
             host.sync_height()
+
+    def _has_unsaved_edits(self) -> bool:
+        if self.mode != "edit" or not self.pending:
+            return False
+        return any(
+            costume.key in self.pending
+            and self.pending[costume.key] != resolve_wanted(costume, self.mapping)
+            for costume in self.costumes
+        )
+
+    def _confirm_discard(self) -> bool:
+        if not self._has_unsaved_edits():
+            return True
+        return ask_confirm(
+            self,
+            "预期结果设置",
+            "似乎没有保存服装需求度设置，确认关闭窗口吗？",
+        )
+
+    def reject(self) -> None:
+        if not self._confirm_discard():
+            return
+        super().reject()
