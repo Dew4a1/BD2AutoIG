@@ -23,6 +23,8 @@ def empty_stats() -> dict:
         "cycles": 0,
         "five_star_hits": {},
         "five_star_per_pull": [],
+        "total_duration_sec": 0.0,
+        "timed_cycles": 0,
     }
 
 
@@ -44,6 +46,8 @@ def load_stats(path: Path | None = None) -> dict:
             pulls = raw.get("five_star_per_pull") or []
             if isinstance(pulls, list):
                 stats["five_star_per_pull"] = [int(item) for item in pulls]
+            stats["total_duration_sec"] = max(0.0, float(raw.get("total_duration_sec") or 0.0))
+            stats["timed_cycles"] = max(0, int(raw.get("timed_cycles") or 0))
         if path is None:
             _STATS_CACHE = stats
             _PENDING_PULLS = 0
@@ -124,6 +128,7 @@ def record_pull(
     costume_ids: list[str | None],
     catalog: dict[str, Costume],
     *,
+    duration_sec: float | None = None,
     flush_interval: int = 100,
 ) -> dict:
     with _LOCK:
@@ -141,10 +146,22 @@ def record_pull(
             hits[costume_id] = int(hits.get(costume_id) or 0) + 1
         stats["cycles"] = int(stats.get("cycles") or 0) + 1
         stats["five_star_per_pull"].append(five)
+        if duration_sec is not None and duration_sec >= 0:
+            stats["total_duration_sec"] = float(stats.get("total_duration_sec") or 0.0) + float(duration_sec)
+            stats["timed_cycles"] = int(stats.get("timed_cycles") or 0) + 1
         _PENDING_PULLS += 1
         if flush_interval > 0 and _PENDING_PULLS >= flush_interval:
             _flush_unlocked()
         return stats
+
+
+def average_cycle_seconds(stats: dict | None = None) -> float | None:
+    stats = stats or load_stats()
+    timed = int(stats.get("timed_cycles") or 0)
+    total = float(stats.get("total_duration_sec") or 0.0)
+    if timed <= 0 or total <= 0:
+        return None
+    return total / timed
 
 
 def five_star_histogram(stats: dict | None = None) -> dict[int, int]:

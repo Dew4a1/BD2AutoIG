@@ -28,6 +28,7 @@ from .icon_image import costume_pixmap
 from .recognize import catalog_map
 from .stats import (
     PROBABILITY_START_CYCLE,
+    average_cycle_seconds,
     five_star_histogram,
     load_stats,
     reset_stats,
@@ -453,7 +454,9 @@ class StatsPage(QWidget):
     def refresh(self) -> None:
         stats = load_stats()
         cycles = int(stats.get("cycles") or 0)
-        self.summary.setText(f"循环抽取轮数：{cycles}")
+        avg_sec = average_cycle_seconds(stats)
+        avg_text = f"{avg_sec:.2f} 秒/轮" if avg_sec is not None else "暂无"
+        self.summary.setText(f"循环抽取轮数：{cycles}    平均单轮耗时：{avg_text}")
         hist = five_star_histogram(stats)
         columns: list[tuple[str, str]] = []
         highest = max([1, 3, *hist.keys()], default=3)
