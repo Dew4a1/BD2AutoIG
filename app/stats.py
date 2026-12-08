@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import atexit
+import sys
+import threading
 from pathlib import Path
 
 from .collection import Costume
@@ -11,6 +14,8 @@ from .paths import DATA_DIR, STATS_PATH
 
 _STATS_CACHE: dict | None = None
 _PENDING_PULLS: int = 0
+_LOCK = threading.RLock()
+_EXIT_INSTALLED = False
 
 
 def empty_stats() -> dict:
@@ -22,46 +27,91 @@ def empty_stats() -> dict:
 
 
 def load_stats(path: Path | None = None) -> dict:
-    global _STATS_CACHE, _PENDING_PULLS
-    if path is None and _STATS_CACHE is not None:
-        return _STATS_CACHE
-    target = path or STATS_PATH
-    raw = read_json(target, default=None)
-    if not isinstance(raw, dict):
-        stats = empty_stats()
-    else:
-        stats = empty_stats()
-        stats["cycles"] = int(raw.get("cycles") or 0)
-        hits = raw.get("five_star_hits") or {}
-        if isinstance(hits, dict):
-            stats["five_star_hits"] = {str(key): int(value) for key, value in hits.items()}
-        pulls = raw.get("five_star_per_pull") or []
-        if isinstance(pulls, list):
-            stats["five_star_per_pull"] = [int(item) for item in pulls]
-    if path is None:
-        _STATS_CACHE = stats
-        _PENDING_PULLS = 0
-    return stats
+    with _LOCK:
+        global _STATS_CACHE, _PENDING_PULLS
+        if path is None and _STATS_CACHE is not None:
+            return _STATS_CACHE
+        target = path or STATS_PATH
+        raw = read_json(target, default=None)
+        if not isinstance(raw, dict):
+            stats = empty_stats()
+        else:
+            stats = empty_stats()
+            stats["cycles"] = int(raw.get("cycles") or 0)
+            hits = raw.get("five_star_hits") or {}
+            if isinstance(hits, dict):
+                stats["five_star_hits"] = {str(key): int(value) for key, value in hits.items()}
+            pulls = raw.get("five_star_per_pull") or []
+            if isinstance(pulls, list):
+                stats["five_star_per_pull"] = [int(item) for item in pulls]
+        if path is None:
+            _STATS_CACHE = stats
+            _PENDING_PULLS = 0
+        return stats
 
 
 def reset_stats(path: Path | None = None) -> dict:
-    global _STATS_CACHE, _PENDING_PULLS
-    stats = empty_stats()
-    save_stats(stats, path)
-    if path is None:
-        _STATS_CACHE = stats
-        _PENDING_PULLS = 0
-    return stats
+    with _LOCK:
+        global _STATS_CACHE, _PENDING_PULLS
+        stats = empty_stats()
+        save_stats(stats, path)
+        if path is None:
+            _STATS_CACHE = stats
+            _PENDING_PULLS = 0
+        return stats
 
 
 def flush_stats() -> bool:
     """将尚未落盘的统计累计写入 gacha_stats.json。"""
+    with _LOCK:
+        return _flush_unlocked()
+
+
+def flush_if_due(interval: int) -> bool:
+    """待写入轮数已经达到间隔时立即落盘。间隔为 0 时不写。"""
+    with _LOCK:
+        if interval > 0 and _PENDING_PULLS >= interval:
+            return _flush_unlocked()
+        return False
+
+
+def _flush_unlocked() -> bool:
     global _PENDING_PULLS
     if _STATS_CACHE is None or _PENDING_PULLS <= 0:
         return False
     save_stats(_STATS_CACHE)
     _PENDING_PULLS = 0
     return True
+
+
+def install_exit_flush() -> None:
+    """正常退出、关闭控制台、注销或关机时写出未落盘的统计。
+
+    任务管理器「结束进程」这类强制终止不会通知程序，拦截不到。
+    """
+    global _EXIT_INSTALLED
+    if _EXIT_INSTALLED:
+        return
+    _EXIT_INSTALLED = True
+    atexit.register(flush_stats)
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    handler_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+
+    def _on_console_ctrl(ctrl_type: int) -> bool:
+        if ctrl_type in (0, 1, 2, 5, 6):
+            try:
+                flush_stats()
+            except Exception:
+                pass
+        return False
+
+    handler = handler_type(_on_console_ctrl)
+    install_exit_flush._handler = handler
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(handler, True)
 
 
 def save_stats(stats: dict, path: Path | None = None) -> None:
@@ -76,24 +126,25 @@ def record_pull(
     *,
     flush_interval: int = 100,
 ) -> dict:
-    global _PENDING_PULLS
-    stats = load_stats()
-    five = 0
-    hits = stats["five_star_hits"]
-    for costume_id in costume_ids:
-        if not costume_id:
-            continue
-        costume = catalog.get(costume_id)
-        if costume is None or costume.stars != 5:
-            continue
-        five += 1
-        hits[costume_id] = int(hits.get(costume_id) or 0) + 1
-    stats["cycles"] = int(stats.get("cycles") or 0) + 1
-    stats["five_star_per_pull"].append(five)
-    _PENDING_PULLS += 1
-    if flush_interval > 0 and _PENDING_PULLS >= flush_interval:
-        flush_stats()
-    return stats
+    with _LOCK:
+        global _PENDING_PULLS
+        stats = load_stats()
+        five = 0
+        hits = stats["five_star_hits"]
+        for costume_id in costume_ids:
+            if not costume_id:
+                continue
+            costume = catalog.get(costume_id)
+            if costume is None or costume.stars != 5:
+                continue
+            five += 1
+            hits[costume_id] = int(hits.get(costume_id) or 0) + 1
+        stats["cycles"] = int(stats.get("cycles") or 0) + 1
+        stats["five_star_per_pull"].append(five)
+        _PENDING_PULLS += 1
+        if flush_interval > 0 and _PENDING_PULLS >= flush_interval:
+            _flush_unlocked()
+        return stats
 
 
 def five_star_histogram(stats: dict | None = None) -> dict[int, int]:

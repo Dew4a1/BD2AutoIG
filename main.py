@@ -74,6 +74,7 @@ from PySide6.QtWidgets import QApplication
 
 from app import VERSION
 from app.paths import LOGO_PATH, ensure_runtime_files
+from app.stats import flush_stats, install_exit_flush
 from app.ui import MainWindow, apply_dark_theme
 
 
@@ -99,7 +100,10 @@ def _run() -> None:
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("InfiniteBubble.GachaReroll")
+    install_exit_flush()
     app = QApplication(sys.argv)
+    app.aboutToQuit.connect(flush_stats)
+    app.commitDataRequest.connect(lambda *_args: flush_stats())
     app.setApplicationName("无限泡影")
     app.setApplicationVersion(VERSION)
     app.setStyle("Fusion")

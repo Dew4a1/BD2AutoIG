@@ -54,7 +54,7 @@ from .samples import SampleLibrary, save_last_round
 from .slots import annotate_slots, crop_slots, resolve_slot_rects
 from .sound import play_sound
 from .spin_box import NumberEdit
-from .stats import flush_stats, record_pull
+from .stats import flush_if_due, flush_stats, record_pull
 from .stats_page import StatsPage
 from .wanted import (
     WANT_LABELS,
@@ -248,8 +248,7 @@ QScrollArea#HintScroll > QWidget {
 QFrame#SettingsCard QLabel#Heading {
     font-size: 17px;
 }
-QFrame#SettingsCard QLabel#FilterLabel,
-QFrame#SettingsCard QCheckBox#SettingsItem {
+QFrame#SettingsCard QLabel#FilterLabel {
     font-size: 14px;
 }
 QFrame#SettingsCard QLabel#Muted,
@@ -890,17 +889,46 @@ class GachaPage(QWidget):
 
         toggle_row = QHBoxLayout()
         self.sound_box = QCheckBox("声音提醒")
-        self.sound_box.setObjectName("SettingsItem")
         self.sound_box.setChecked(bool(self.cfg.get("sound_enabled", True)))
         self.sound_box.toggled.connect(lambda on: self._save_cfg({"sound_enabled": on}))
         self.collect_box = QCheckBox("采集模式")
-        self.collect_box.setObjectName("SettingsItem")
         self.collect_box.setChecked(bool(self.cfg.get("collect_mode", False)))
         self.collect_box.toggled.connect(lambda on: self._save_cfg({"collect_mode": on}))
         toggle_row.addWidget(self.sound_box)
         toggle_row.addWidget(self.collect_box)
         toggle_row.addStretch()
         box.addLayout(toggle_row)
+
+        self.save_last_round_box = QCheckBox("保存上一轮截图")
+        self.save_last_round_box.setToolTip(
+            "勾选后，每一轮识别完都会把这一轮的十连截图写入磁盘，方便回头核对。不勾选则不写这些截图。"
+        )
+        self.save_last_round_box.setChecked(bool(self.cfg.get("save_last_round", False)))
+        self.save_last_round_box.toggled.connect(self._on_save_last_round_toggled)
+        box.addWidget(self.save_last_round_box)
+
+        flush_wrap = QWidget()
+        flush_wrap.setFixedHeight(28)
+        flush_row = QHBoxLayout(flush_wrap)
+        flush_row.setContentsMargins(0, 0, 0, 0)
+        flush_row.setSpacing(8)
+        flush_label = QLabel("统计保存间隔")
+        flush_label.setObjectName("Muted")
+        flush_label.setToolTip(self._stats_flush_tip())
+        self.stats_flush_interval = NumberEdit()
+        self.stats_flush_interval.setFixedSize(64, 28)
+        self.stats_flush_interval.setRange(0, 10000)
+        self.stats_flush_interval.setValue(int(self.cfg.get("stats_flush_interval", 100)))
+        self.stats_flush_interval.setToolTip(self._stats_flush_tip())
+        self.stats_flush_interval.valueChanged.connect(self._on_stats_flush_interval_changed)
+        flush_unit = QLabel("轮")
+        flush_unit.setObjectName("Muted")
+        flush_unit.setToolTip(self._stats_flush_tip())
+        flush_row.addWidget(flush_label, alignment=Qt.AlignVCenter)
+        flush_row.addWidget(self.stats_flush_interval, alignment=Qt.AlignVCenter)
+        flush_row.addWidget(flush_unit, alignment=Qt.AlignVCenter)
+        flush_row.addStretch()
+        box.addWidget(flush_wrap)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -1174,6 +1202,19 @@ class GachaPage(QWidget):
     def _ensure_stop_expected(self) -> None:
         if not self.stop_expected_box.isChecked():
             self.stop_expected_box.setChecked(True)
+
+    def _stats_flush_tip(self) -> str:
+        return (
+            "每累计这么多轮，就把统计写入磁盘。填 0 时，循环过程中不写，只在停止或退出时写入。"
+            "程序被强制结束时来不及保存，间隔越大，可能丢掉的轮数越多。"
+        )
+
+    def _on_save_last_round_toggled(self, on: bool) -> None:
+        self._save_cfg({"save_last_round": on})
+
+    def _on_stats_flush_interval_changed(self, value: int) -> None:
+        self._save_cfg({"stats_flush_interval": value})
+        flush_if_due(value)
 
     def _on_stop_cycles_toggled(self, on: bool) -> None:
         self._save_cfg({"stop_on_cycles": on})
