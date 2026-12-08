@@ -350,12 +350,13 @@ class WantedDialog(QDialog):
         self.sort_buttons[self.sort_by].setChecked(True)
         self.sort_dir_btn = QPushButton()
         self.sort_dir_btn.setObjectName("Chip")
-        self.sort_dir_btn.setFixedSize(36, 28)
+        self.sort_dir_btn.setFixedWidth(36)
+        self.sort_dir_btn.setStyleSheet("padding: 4px 0;")
         self.sort_dir_btn.setIconSize(QSize(16, 16))
         self.sort_dir_btn.setCursor(Qt.PointingHandCursor)
         self.sort_dir_btn.clicked.connect(self._toggle_sort_dir)
         self._sync_sort_dir_btn()
-        row.addWidget(self.sort_dir_btn)
+        row.addWidget(self.sort_dir_btn, alignment=Qt.AlignVCenter)
         return group
 
     def _sync_sort_dir_btn(self) -> None:
